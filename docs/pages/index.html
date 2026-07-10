@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pulse</title>
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="../css/components.css">
+<link rel="stylesheet" href="../css/animations.css">
+<style>
+  .app-shell {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 600px) 320px;
+    justify-content: center;
+    max-width: 1280px;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+  @media (max-width: 1100px) {
+    .app-shell { grid-template-columns: 88px minmax(0, 600px); }
+    .right-col { display: none; }
+    .nav-label { display: none; }
+  }
+  @media (max-width: 700px) {
+    .app-shell { grid-template-columns: minmax(0, 1fr); padding-bottom: 64px; }
+    .left-col { display: none; }
+    .bottom-nav { display: flex; }
+  }
+
+  .left-col { padding: 20px 12px; position: sticky; top: 0; height: 100vh; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .wordmark { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; display: flex; align-items: center; gap: 8px; margin: 0 0 20px 12px; }
+  .wordmark .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 8px var(--signal); }
+
+  .nav-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--radius-pill); font-size: 17px; font-weight: 500; cursor: pointer; transition: background 0.15s ease; position: relative; text-decoration: none; color: var(--paper); }
+  .nav-item:hover { background: var(--ink-raised); }
+  .nav-item.nav-active { font-weight: 700; }
+  .nav-icon { font-size: 20px; width: 24px; text-align: center; }
+  .nav-badge-dot { position: absolute; top: 8px; left: 30px; width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
+
+  .nav-post-btn { margin: 16px 12px 0; }
+  .nav-user { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-pill); cursor: pointer; }
+  .nav-user:hover { background: var(--ink-raised); }
+  .nav-user-info { flex: 1; min-width: 0; }
+  .nav-user-handle { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-user-at { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .center-col { border-right: 1px solid var(--line); min-height: 100vh; }
+  .center-header { padding: 0 20px; position: sticky; top: 0; background: var(--ink-overlay); backdrop-filter: blur(10px); z-index: 10; border-bottom: 1px solid var(--line); }
+  .center-header h1 { font-family: 'Space Grotesk', sans-serif; font-size: 19px; padding: 16px 0 0; margin: 0; }
+
+  .composer { display: flex; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .composer-body { flex: 1; }
+  .composer-input { width: 100%; background: none; border: none; color: var(--paper); font-size: 17px; resize: none; outline: none; min-height: 26px; padding: 8px 0; font-family: 'Inter', sans-serif; }
+  .composer-input::placeholder { color: var(--muted); }
+  .composer-toolbar { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; }
+  .composer-icons { display: flex; gap: 4px; }
+  .composer-icon-btn { background: none; border: none; color: var(--wave); font-size: 18px; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .composer-icon-btn:hover { background: rgba(53,198,160,0.12); }
+  .composer-right { display: flex; align-items: center; gap: 14px; }
+  .char-counter { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted); }
+  .char-counter.near-limit { color: var(--signal); }
+  .char-counter.over-limit { color: var(--danger); }
+  #media-preview { margin-top: 10px; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--line); display: none; position: relative; }
+  #media-preview img, #media-preview video { width: 100%; display: block; max-height: 320px; object-fit: cover; }
+  #media-preview .remove-media { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); color: #fff; border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; }
+
+  .post-card { display: flex; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background 0.12s ease; }
+  .post-card:hover { background: rgba(255,255,255,0.02); }
+  .signal-bar { width: 3px; border-radius: 2px; flex-shrink: 0; align-self: stretch; background: var(--line); margin-top: 4px; }
+  .signal-bar.image { background: repeating-linear-gradient(var(--wave), var(--wave) 6px, transparent 6px, transparent 11px); }
+  .signal-bar.video { background: var(--signal); position: relative; }
+  .signal-bar.video::after { content: ''; position: absolute; top: 0; left: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 6px var(--signal); animation: bar-pulse 1.4s ease-in-out infinite; }
+  @keyframes bar-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .post-body { flex: 1; min-width: 0; }
+  .post-meta { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+  .post-handle { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 15px; }
+  .post-at, .post-time { color: var(--muted); font-size: 13px; }
+  .post-content { font-size: 15px; line-height: 1.5; margin: 0 0 10px; word-wrap: break-word; white-space: pre-wrap; }
+  .post-media { border-radius: 16px; overflow: hidden; margin-bottom: 10px; border: 1px solid var(--line); }
+  .post-media img, .post-media video { width: 100%; display: block; max-height: 460px; object-fit: cover; }
+
+  .post-actions { display: flex; justify-content: space-between; max-width: 420px; color: var(--muted); }
+  .post-actions button { background: none; border: none; color: inherit; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: var(--radius-pill); font-size: 13px; font-family: 'IBM Plex Mono', monospace; transition: color 0.15s ease, background 0.15s ease; }
+  .post-actions .like-btn:hover { color: var(--signal); background: rgba(255,122,51,0.1); }
+  .post-actions .like-btn.liked { color: var(--signal); }
+  .post-actions .comment-btn:hover { color: var(--wave); background: rgba(53,198,160,0.1); }
+  .post-actions .repost-btn:hover { color: #35C69C; background: rgba(53,198,160,0.1); }
+  .post-actions .bookmark-btn:hover, .post-actions .share-btn:hover { color: var(--paper); background: var(--ink-raised); }
+  .post-actions .icon { font-size: 15px; display: inline-block; }
+
+  .tabs-sticky { position: sticky; top: 45px; background: var(--ink-overlay); backdrop-filter: blur(10px); z-index: 9; }
+
+  .load-sentinel { padding: 20px; text-align: center; color: var(--muted); font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+
+  .right-col { padding: 20px; }
+  .search-box { position: relative; margin-bottom: 16px; }
+  .search-box input { width: 100%; background: var(--ink-raised); border: 1px solid var(--line); color: var(--paper); font-size: 14px; padding: 12px 16px 12px 40px; border-radius: var(--radius-pill); outline: none; }
+  .search-box input:focus { border-color: var(--wave); }
+  .search-box .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+
+  .panel-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px; margin: 0 0 12px; }
+  .suggestion-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+  .suggestion-info { flex: 1; min-width: 0; }
+  .suggestion-handle { font-size: 14px; font-weight: 700; }
+  .suggestion-at { font-size: 12px; color: var(--muted); }
+
+  .bottom-nav { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: var(--ink-overlay); backdrop-filter: blur(10px); border-top: 1px solid var(--line); justify-content: space-around; padding: 10px 0; z-index: 100; }
+  .bottom-nav .nav-item { padding: 6px 14px; border-radius: var(--radius-md); }
+  .bottom-nav .nav-item span.nav-label { display: none; }
+</style>
+</head>
+<body>
+  <div id="toast-root"></div>
+
+  <div class="app-shell">
+
+    <!-- LEFT NAV -->
+    <nav class="left-col" aria-label="Primary">
+      <div class="wordmark"><span class="dot"></span><span class="nav-label">Pulse</span></div>
+
+      <a href="index.html" class="nav-item nav-active" data-nav="home"><span class="nav-icon">⌂</span><span class="nav-label">Home</span></a>
+      <a href="#" class="nav-item" data-nav="explore"><span class="nav-icon">◎</span><span class="nav-label">Explore</span></a>
+      <a href="#" class="nav-item" data-nav="notifications">
+        <span class="nav-icon">◔</span><span class="nav-label">Notifications</span>
+        <span class="nav-badge-dot" id="notif-dot" style="display:none;"></span>
+      </a>
+      <a href="#" class="nav-item" data-nav="messages" title="UI only — messaging isn't implemented yet"><span class="nav-icon">✉</span><span class="nav-label">Messages</span></a>
+      <a href="#" class="nav-item" data-nav="bookmarks" title="UI only — bookmarks aren't implemented yet"><span class="nav-icon">⚑</span><span class="nav-label">Bookmarks</span></a>
+      <a href="#" class="nav-item" data-nav="profile"><span class="nav-icon">◇</span><span class="nav-label">Profile</span></a>
+      <a href="#" class="nav-item" data-nav="settings"><span class="nav-icon">⚙</span><span class="nav-label">Settings</span></a>
+
+      <button class="btn btn-primary btn-full nav-post-btn" id="open-composer-mobile"><span class="nav-label">Post</span><span class="nav-icon" style="display:none;">✎</span></button>
+
+      <div class="nav-user" id="logout-trigger">
+        <div class="avatar avatar-sm" id="nav-avatar">?</div>
+        <div class="nav-user-info nav-label">
+          <div class="nav-user-handle" id="nav-handle">—</div>
+          <div class="nav-user-at" id="nav-at">—</div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- CENTER TIMELINE -->
+    <main class="center-col">
+      <div class="center-header">
+        <h1>Home</h1>
+        <div class="tabs">
+          <button class="tab active" data-mode="pull">For You<span class="tab-underline"></span></button>
+          <button class="tab" data-mode="push">Following<span class="tab-underline"></span></button>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="avatar avatar-sm" id="composer-avatar">?</div>
+        <div class="composer-body">
+          <textarea class="composer-input" id="composer-input" placeholder="What's happening?" rows="1" maxlength="500" aria-label="Compose a post"></textarea>
+          <div id="media-preview"><button class="remove-media" id="remove-media" aria-label="Remove media">✕</button></div>
+          <div class="composer-toolbar">
+            <div class="composer-icons">
+              <button class="composer-icon-btn" id="upload-image-btn" title="Add image or video" aria-label="Add media">▤</button>
+              <input type="file" id="media-file-input" accept="image/*,video/*" style="display:none;">
+              <button class="composer-icon-btn" title="Emoji (UI only)" aria-label="Emoji">☺</button>
+              <button class="composer-icon-btn" title="GIF (UI only)" aria-label="GIF">GIF</button>
+              <button class="composer-icon-btn" title="Poll (UI only)" aria-label="Poll">◫</button>
+            </div>
+            <div class="composer-right">
+              <span class="char-counter" id="char-counter">500</span>
+              <button class="btn btn-primary btn-sm" id="composer-submit" disabled>Post</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs-sticky"></div>
+      <div class="feed" id="feed-container"></div>
+      <div class="load-sentinel" id="load-sentinel"></div>
+    </main>
+
+    <!-- RIGHT SIDEBAR -->
+    <aside class="right-col">
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input type="text" id="quick-search" placeholder="Search Pulse" aria-label="Search">
+      </div>
+      <div id="quick-search-results"></div>
+
+      <div class="panel" style="margin-bottom:16px;" id="suggestions-panel">
+        <div class="panel-title">Who to follow</div>
+        <div id="suggestions-list"><div class="empty-state" style="padding:20px 0;">Loading…</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Signal Info</div>
+        <div style="font-size:13px; color:var(--muted); line-height:1.6;" id="mode-explainer">
+          <strong style="color:var(--paper);">For You</strong> reads live from the database each time, cached briefly for speed.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Bottom nav (mobile) -->
+  <nav class="bottom-nav" aria-label="Primary mobile">
+    <a href="index.html" class="nav-item nav-active" data-nav="home"><span class="nav-icon">⌂</span></a>
+    <a href="#" class="nav-item" data-nav="explore"><span class="nav-icon">◎</span></a>
+    <a href="#" class="nav-item" data-nav="notifications"><span class="nav-icon">◔</span></a>
+    <a href="#" class="nav-item" data-nav="profile"><span class="nav-icon">◇</span></a>
+  </nav>
+
+  <!-- Comments modal -->
+  <div class="modal-backdrop" id="comments-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="comments-title">
+      <div class="modal-header">
+        <span class="modal-title" id="comments-title">Post</span>
+        <button class="modal-close" id="comments-close" aria-label="Close">✕</button>
+      </div>
+      <div id="comments-post-preview"></div>
+      <div style="padding: 14px 20px; border-bottom: 1px solid var(--line); display:flex; gap:10px;">
+        <div class="avatar avatar-xs" id="comment-composer-avatar">?</div>
+        <input type="text" id="comment-input" placeholder="Post your reply" style="flex:1; background:none; border:none; color:var(--paper); font-size:14px; outline:none; border-bottom: 1px solid var(--line); padding-bottom: 8px;">
+        <button class="btn btn-primary btn-sm" id="comment-submit">Reply</button>
+      </div>
+      <div id="comments-list"></div>
+    </div>
+  </div>
+
+  <script src="../js/theme.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/feed.js"></script>
+  <script src="../js/posts.js"></script>
+  <script src="../js/comments.js"></script>
+  <script src="../js/app.js"></script>
+</body>
+</html>

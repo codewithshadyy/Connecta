@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log in — Pulse</title>
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="../css/components.css">
+<link rel="stylesheet" href="../css/animations.css">
+<style>
+  .auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .auth-card { width: 100%; max-width: 380px; }
+  .auth-wordmark { display: flex; align-items: center; gap: 8px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 24px; margin-bottom: 32px; }
+  .auth-wordmark .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 8px var(--signal); }
+  .auth-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 26px; margin: 0 0 6px; }
+  .auth-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+  .auth-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--muted); font-size: 12px; }
+  .auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .btn-google { background: var(--ink-raised); border: 1px solid var(--line); color: var(--paper); }
+  .remember-row { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 18px; font-size: 13px; }
+  .remember-row label { display: flex; align-items: center; gap: 8px; color: var(--muted); cursor: pointer; }
+  .remember-row a { color: var(--wave); text-decoration: none; }
+  .auth-switch { text-align: center; margin-top: 22px; font-size: 13px; color: var(--muted); }
+  .auth-switch a { color: var(--wave); text-decoration: none; }
+</style>
+</head>
+<body>
+  <div id="toast-root"></div>
+  <div class="auth-page">
+    <div class="auth-card slide-up">
+      <div class="auth-wordmark"><span class="dot"></span>Pulse</div>
+      <h1 class="auth-title">Welcome back</h1>
+      <p class="auth-subtitle">Sign in to see what's happening.</p>
+
+      <form id="login-form" novalidate>
+        <div class="field" id="handle-field">
+          <label for="login-handle">Handle or email</label>
+          <input type="text" id="login-handle" autocomplete="username" required>
+          <div class="field-error-text">Enter your handle to continue.</div>
+        </div>
+
+        <div class="field" id="password-field">
+          <label for="login-password">Password</label>
+          <div class="field-input-wrap">
+            <input type="password" id="login-password" autocomplete="current-password" required>
+            <button type="button" class="password-toggle" id="toggle-password" aria-label="Show password">Show</button>
+          </div>
+          <div class="field-error-text">Enter your password to continue.</div>
+        </div>
+
+        <div class="remember-row">
+          <label><input type="checkbox" id="remember-me"> Remember me</label>
+          <a href="forgot-password.html">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full" id="login-submit">Sign in</button>
+      </form>
+
+      <div class="auth-divider">or</div>
+      <button class="btn btn-google btn-full" id="google-btn" type="button">Continue with Google</button>
+
+      <div class="auth-switch">Don't have an account? <a href="register.html">Sign up</a></div>
+    </div>
+  </div>
+
+  <script src="../js/theme.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+</body>
+</html>

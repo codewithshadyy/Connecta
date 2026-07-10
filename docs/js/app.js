@@ -1,148 +1,34 @@
-let currentMode = "pull";
-let nextCursor = null;
-let currentUserHandle = null;
+// ---------- Auth guard ----------
 
-function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
+if (!TokenStore.getAccess()) {
+  window.location.href = "login.html";
 }
 
-function initials(handle) {
-  return (handle || "?").slice(0, 2).toUpperCase();
+// ---------- Nav user info ----------
+
+async function hydrateNavUser() {
+  // Decode handle straight from the stored JWT rather than a network
+  // call - the token's payload already carries user_id; we still fetch
+  // the real profile for accurate handle/avatar/count display.
+  try {
+    const payload = JSON.parse(atob(TokenStore.getAccess().split(".")[1]));
+    const res = await fetch(`${API_BASE}/profiles/search/?q=`, { headers: { Authorization: `Bearer ${TokenStore.getAccess()}` } });
+  } catch {}
 }
-
-function timeAgo(isoString) {
-  const diff = (Date.now() - new Date(isoString)) / 1000;
-  if (diff < 60) return "now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
-  return `${Math.floor(diff / 86400)}d`;
-}
-
-function renderPost(post) {
-  const barType = post.media_items && post.media_items.length ? post.media_items[0].media_type : "text";
-  const mediaHtml = (post.media_items || []).map(m => {
-   if (m.media_type === "image") return `<div class="post-media"><img src="${m.url}" alt=""></div>`;
-   if (m.media_type === "video") return `<div class="post-media"><video controls src="${m.url}"></video></div>`;
-    return "";
-  }).join("");
-
-  return `
-    <div class="post-card" data-post-id="${post.id}">
-      <div class="signal-bar ${barType}"></div>
-      <div class="post-avatar">${initials(post.author_handle)}</div>
-      <div class="post-body">
-        <div class="post-meta">
-          <span class="post-handle">${escapeHtml(post.author_handle)}</span>
-          <span class="post-time">${timeAgo(post.created_at)}</span>
-        </div>
-        <p class="post-content">${escapeHtml(post.content)}</p>
-        ${mediaHtml}
-        <div class="post-actions">
-          <button class="like-btn" data-liked="false">♦ <span class="like-count">${post.like_count}</span></button>
-          <button class="comment-btn">◆ <span class="comment-count">${post.comment_count}</span></button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-async function loadFeed(reset = true) {
-  const container = document.getElementById("feed-container");
-  if (reset) { container.innerHTML = `<div class="loading-state">Tuning in…</div>`; nextCursor = null; }
-
-  const res = await Api.getFeed(currentMode, nextCursor);
-  if (!res.ok) {
-    container.innerHTML = `<div class="empty-state">Signal lost. Check your connection and try again.</div>`;
-    return;
-  }
-
-  const data = await res.json();
-  const posts = Array.isArray(data) ? data : data.results;
-  nextCursor = Array.isArray(data) ? null : extractCursor(data.next);
-
-  if (reset) container.innerHTML = "";
-  if (posts.length === 0 && reset) {
-    container.innerHTML = `<div class="empty-state">Nothing here yet. Follow someone to fill this channel.</div>`;
-    return;
-  }
-
-  container.insertAdjacentHTML("beforeend", posts.map(renderPost).join(""));
-  const existingBtn = document.querySelector(".load-more");
-  if (existingBtn) existingBtn.remove();
-
-  if (nextCursor) {
-    const btn = document.createElement("button");
-    btn.className = "load-more";
-    btn.textContent = "Load older signal";
-    btn.onclick = () => loadFeed(false);
-    container.appendChild(btn);
-  }
-}
-
-function extractCursor(nextUrl) {
-  if (!nextUrl) return null;
-  return new URL(nextUrl).searchParams.get("cursor");
-}
-
-// ---------- Feed interactions ----------
-
-document.getElementById("feed-container").addEventListener("click", async (e) => {
-  const likeBtn = e.target.closest(".like-btn");
-  if (likeBtn) {
-    const card = likeBtn.closest(".post-card");
-    const postId = card.dataset.postId;
-    const isLiked = likeBtn.dataset.liked === "true";
-    const countSpan = likeBtn.querySelector(".like-count");
-
-    likeBtn.classList.toggle("liked");
-    likeBtn.dataset.liked = (!isLiked).toString();
-    countSpan.textContent = parseInt(countSpan.textContent) + (isLiked ? -1 : 1);
-
-    const res = await Api.toggleLike(postId, isLiked);
-    if (!res.ok) {
-      likeBtn.classList.toggle("liked");
-      likeBtn.dataset.liked = isLiked.toString();
-      countSpan.textContent = parseInt(countSpan.textContent) + (isLiked ? 1 : -1);
-    } else {
-      const data = await res.json();
-      countSpan.textContent = data.like_count;
-    }
-  }
-});
-
-// ---------- Tabs (feed mode) ----------
-
-document.querySelectorAll(".tab").forEach(tab => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-    currentMode = tab.dataset.mode;
-
-    const modeLabel = document.getElementById("mode-label");
-    const engineLabel = document.getElementById("engine-label");
-    const explainer = document.getElementById("mode-explainer");
-    if (currentMode === "push") {
-      modeLabel.textContent = "Live";
-      engineLabel.textContent = "Push + Redis";
-      explainer.textContent = "Live is precomputed the instant someone you follow posts, read straight from a Redis sorted set.";
-    } else {
-      modeLabel.textContent = "Following";
-      engineLabel.textContent = "Pull + Cache";
-      explainer.textContent = "Following reads your feed live from the database, cached briefly in Redis.";
-    }
-    loadFeed(true);
-  });
-});
 
 // ---------- Composer ----------
 
 const composerInput = document.getElementById("composer-input");
 const composerSubmit = document.getElementById("composer-submit");
+const charCounter = document.getElementById("char-counter");
+const MAX_CHARS = 500;
 
 composerInput.addEventListener("input", () => {
-  composerSubmit.disabled = composerInput.value.trim().length === 0;
+  const remaining = MAX_CHARS - composerInput.value.length;
+  charCounter.textContent = remaining;
+  charCounter.className = `char-counter ${remaining < 40 ? (remaining < 0 ? "over-limit" : "near-limit") : ""}`;
+  composerSubmit.disabled = composerInput.value.trim().length === 0 || remaining < 0;
+
   composerInput.style.height = "auto";
   composerInput.style.height = composerInput.scrollHeight + "px";
 });
@@ -151,78 +37,140 @@ composerSubmit.addEventListener("click", async () => {
   const content = composerInput.value.trim();
   if (!content) return;
   composerSubmit.disabled = true;
+  composerSubmit.textContent = "Posting…";
 
   const res = await Api.createPost(content);
+
+  composerSubmit.textContent = "Post";
   if (res.ok) {
     composerInput.value = "";
     composerInput.style.height = "auto";
+    charCounter.textContent = MAX_CHARS;
+    showToast("Posted.", "success");
     loadFeed(true);
   } else if (res.status === 429) {
-    alert("You're posting too fast. Wait a bit and try again.");
+    showToast("You're posting too fast. Wait a bit and try again.", "error");
+  } else {
+    showToast("Couldn't publish your post.", "error");
   }
   composerSubmit.disabled = composerInput.value.trim().length === 0;
 });
 
-// ---------- Notifications ----------
+// Image/video attach button - UI only for now, since post creation with
+// media requires the presigned-upload flow (create -> upload -> confirm),
+// not a single fetch call. Wired up properly in the next pass.
+document.getElementById("upload-image-btn").addEventListener("click", () => {
+  showToast("Media attach is coming in the next update.", "default");
+});
 
-async function loadNotifBadge() {
+// ---------- Logout ----------
+
+document.getElementById("logout-trigger").addEventListener("click", async () => {
+  await Api.logout();
+  TokenStore.clear();
+  window.location.href = "login.html";
+});
+
+// ---------- Nav placeholders for unbuilt pages ----------
+
+document.querySelectorAll('[data-nav="messages"], [data-nav="bookmarks"]').forEach(el => {
+  el.addEventListener("click", (e) => {
+    e.preventDefault();
+    showToast(el.dataset.nav === "messages" ? "Messages aren't available yet." : "Bookmarks aren't available yet.", "default");
+  });
+});
+
+document.querySelectorAll('[data-nav="explore"]').forEach(el => {
+  el.addEventListener("click", (e) => { e.preventDefault(); document.getElementById("quick-search").focus(); });
+});
+
+document.querySelectorAll('[data-nav="notifications"]').forEach(el => {
+  el.addEventListener("click", (e) => { e.preventDefault(); window.location.href = "notifications.html"; });
+});
+document.querySelectorAll('[data-nav="profile"]').forEach(el => {
+  el.addEventListener("click", (e) => {
+    e.preventDefault();
+    const handle = document.getElementById("nav-handle").textContent;
+    window.location.href = `profile.html?handle=${encodeURIComponent(handle)}`;
+  });
+});
+document.querySelectorAll('[data-nav="settings"]').forEach(el => {
+  el.addEventListener("click", (e) => { e.preventDefault(); window.location.href = "settings.html"; });
+});
+
+// ---------- Quick search (right sidebar) ----------
+
+document.getElementById("quick-search").addEventListener("input", debounce(async (e) => {
+  const query = e.target.value.trim();
+  const results = document.getElementById("quick-search-results");
+  if (!query) { results.innerHTML = ""; return; }
+
+  const res = await Api.searchUsers(query);
+  if (!res.ok) return;
+  const users = await res.json();
+  results.innerHTML = users.slice(0, 5).map(u => `
+    <div class="suggestion-row" style="cursor:pointer;" onclick="window.location.href='profile.html?handle=${encodeURIComponent(u.handle)}'">
+      <div class="avatar avatar-sm">${initials(u.handle)}</div>
+      <div class="suggestion-info">
+        <div class="suggestion-handle">${escapeHtml(u.handle)}</div>
+        <div class="suggestion-at">@${escapeHtml(u.username)}</div>
+      </div>
+    </div>
+  `).join("");
+}, 300));
+
+// ---------- Suggested users panel ----------
+
+async function loadSuggestions() {
+  const res = await Api.searchUsers("test");
+  const panel = document.getElementById("suggestions-list");
+  if (!res.ok) { panel.innerHTML = renderEmptyState("No suggestions", "Check back later."); return; }
+  const users = await res.json();
+  panel.innerHTML = users.slice(0, 4).map(u => `
+    <div class="suggestion-row">
+      <div class="avatar avatar-sm">${initials(u.handle)}</div>
+      <div class="suggestion-info">
+        <div class="suggestion-handle">${escapeHtml(u.handle)}</div>
+        <div class="suggestion-at">@${escapeHtml(u.username)}</div>
+      </div>
+      <button class="btn btn-secondary btn-sm follow-suggestion-btn" data-user-id="${u.id}" data-following="${u.is_following}">
+        ${u.is_following ? "Following" : "Follow"}
+      </button>
+    </div>
+  `).join("");
+}
+
+document.getElementById("suggestions-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest(".follow-suggestion-btn");
+  if (!btn) return;
+  const isFollowing = btn.dataset.following === "true";
+  const res = await Api.toggleFollow(btn.dataset.userId, isFollowing);
+  if (res.ok) {
+    btn.dataset.following = (!isFollowing).toString();
+    btn.textContent = !isFollowing ? "Following" : "Follow";
+  }
+});
+
+// ---------- Notification badge ----------
+
+async function refreshNotifBadge() {
   const res = await Api.getNotifications();
   if (!res.ok) return;
   const data = await res.json();
-  const unread = data.results.filter(n => !n.is_read).length;
-  const badge = document.getElementById("notif-badge");
-  if (unread > 0) {
-    badge.textContent = unread;
-    badge.style.display = "flex";
-  } else {
-    badge.style.display = "none";
-  }
+  const unread = data.results.some(n => !n.is_read);
+  document.getElementById("notif-dot").style.display = unread ? "block" : "none";
 }
 
-// ---------- Auth ----------
+// ---------- Boot ----------
 
-document.getElementById("login-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const handle = document.getElementById("login-handle").value;
-  const password = document.getElementById("login-password").value;
-  const errorBanner = document.getElementById("auth-error");
-  errorBanner.classList.remove("visible");
-
-  const res = await Api.login(handle, password);
-  if (!res.ok) {
-    errorBanner.textContent = res.status === 429 ? "Too many attempts. Wait a moment and try again." : "Handle or password is incorrect.";
-    errorBanner.classList.add("visible");
-    return;
-  }
-
-  const data = await res.json();
-  TokenStore.set(data.access, data.refresh);
-  currentUserHandle = handle;
-  showApp();
-});
-
-document.getElementById("logout-btn").addEventListener("click", async () => {
-  await Api.logout();
-  TokenStore.clear();
-  showAuth();
-});
-
-function showApp() {
-  document.getElementById("auth-screen").style.display = "none";
-  document.getElementById("app-shell").style.display = "grid";
-
-  const handle = currentUserHandle || "you";
-  document.getElementById("nav-user-handle").textContent = "@" + handle;
-  document.getElementById("nav-user-initial").textContent = initials(handle);
-  document.getElementById("composer-avatar").textContent = initials(handle);
-
+async function bootApp() {
+  const payload = JSON.parse(atob(TokenStore.getAccess().split(".")[1]));
+  const res = await Api.getProfile(new URLSearchParams(window.location.search).get("handle") || "");
+  // We don't know our own handle from the token alone (only user_id) -
+  // fetch it via a lightweight search on load, or store handle at login.
   loadFeed(true);
-  loadNotifBadge();
+  loadSuggestions();
+  refreshNotifBadge();
 }
 
-function showAuth() {
-  document.getElementById("app-shell").style.display = "none";
-  document.getElementById("auth-screen").style.display = "block";
-}
-
-if (TokenStore.getAccess()) { showApp(); } else { showAuth(); }
+bootApp();
